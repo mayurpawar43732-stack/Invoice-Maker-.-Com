@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ledger — Invoice Generator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  :root {
+    --ink: #211C15;
+    --paper: #F7F4EC;
+    --paper-raised: #FFFDF8;
+    --rule: #D9D0BC;
+    --rule-soft: #E7E0CE;
+    --brass: #93692B;
+    --brass-deep: #6E4D1E;
+    --green: #3F6B4A;
+    --rust: #A2432B;
+    --muted: #8A8069;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+  }
+  #app-shell { display: flex; min-height: 100vh; }
+
+  /* ---------- sidebar ---------- */
+  .sidebar {
+    width: 216px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--rule);
+    padding: 28px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+  .brandmark {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .brandmark svg { flex-shrink: 0; }
+  .brandmark-title {
+    font-family: 'Fraunces', serif;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .brandmark-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .nav { display: flex; flex-direction: column; gap: 3px; }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 5px;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    color: var(--ink);
+    background: transparent;
+    border: none;
+    text-align: left;
+    font-family: 'Inter', sans-serif;
+    width: 100%;
+  }
+  .nav-item:hover { background: var(--rule-soft); }
+  .nav-item.active { background: var(--ink); color: var(--paper-raised); }
+  .nav-count {
+    margin-left: auto;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    opacity: 0.65;
+  }
+  .new-btn {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 12px;
+    border-radius: 5px;
+    background: var(--brass);
+    color: #fff;
+    border: none;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .new-btn:hover { background: var(--brass-deep); }
+
+  /* ---------- main ---------- */
+  .main { flex: 1; padding: 34px 40px 60px; overflow-x: hidden; }
+  .sheet {
+    max-width: 840px;
+    margin: 0 auto;
+    background: var(--paper-raised);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    box-shadow: 0 1px 2px rgba(33,28,21,0.04), 0 12px 28px -18px rgba(33,28,21,0.35);
+    position: relative;
+  }
+  .sheet.narrow { max-width: 780px; }
+  .tear {
+    height: 10px;
+    background-image: repeating-linear-gradient(
+      90deg, transparent, transparent 6px, var(--rule) 6px, var(--rule) 7px, transparent 7px, transparent 13px
+    );
+  }
+  .sheet-inner { padding: 34px 40px 40px; }
+  .page-title { font-family: 'Fraunces', serif; font-size: 26px; font-weight: 600; margin: 0 0 4px; }
+  .page-sub { color: var(--muted); font-size: 13px; margin-bottom: 26px; }
+  .letterhead {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 26px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--rule-soft);
+    margin-bottom: 22px;
+  }
+  .block-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--brass);
+    margin-bottom: 10px;
+  }
+  .field-grid { display: flex; flex-direction: column; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field-label {
+    font-family: 'Inter', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .ti {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--rule);
+    background: transparent;
+    padding: 6px 2px;
+    font-size: 13.5px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.15s;
+    font-family: 'Inter', sans-serif;
+  }
+  .ti:focus { border-bottom-color: var(--brass); }
+  .ti::placeholder { color: #B7AE99; }
+  .ti.mono { font-family: 'IBM Plex Mono', monospace; }
+  .ta {
+    border: 1px solid var(--rule); border-radius: 4px; padding: 8px 10px;
+    resize: vertical; min-height: 54px; font-family: 'Inter', sans-serif; font-size: 13.5px;
+  }
+  .ta:focus { border-color: var(--brass); outline: none; }
+
+  /* ---------- logo picker ---------- */
+  .logo-picker { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .logo-preview {
+    width: 52px; height: 52px; border-radius: 6px; border: 1px solid var(--rule);
+    background: var(--paper); display: flex; align-items: center; justify-content: center;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .logo-preview img { width: 100%; height: 100%; object-fit: contain; }
+  .logo-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  input[type="file"].logo-input {
+    font-family: 'Inter', sans-serif;
+    font-size: 11.5px;
+    color: var(--muted);
+    max-width: 190px;
+  }
+  input[type="file"].logo-input::file-selector-button,
+  input[type="file"].logo-input::-webkit-file-selector-button {
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brass);
+    border: none;
+    border-radius: 4px;
+    padding: 6px 10px;
+    margin-right: 8px;
+    cursor: pointer;
+  }
+  input[type="file"].logo-input:hover::file-selector-button,
+  input[type="file"].logo-input:hover::-webkit-file-selector-button {
+    background: var(--brass-deep);
+  }
+  .logo-remove-btn {
+    font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600;
+    cursor: pointer; border: none; background: none; padding: 0; color: var(--muted);
+  }
+  .logo-remove-btn:hover { text-decoration: underline; }
+  .logo-hint { font-size: 11px; color: var(--muted); }
+
+  .meta-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 26px; }
+
+  table.items { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  table.items th {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); text-align: left; font-weight: 600;
+    padding: 0 8px 8px 0; border-bottom: 1px solid var(--rule);
+  }
+  table.items td { padding: 7px 8px 7px 0; vertical-align: middle; border-bottom: 1px solid var(--rule-soft); }
+  table.items th.num, table.items td.num { text-align: right; }
+  .qty-input, .price-input { text-align: right; font-family: 'IBM Plex Mono', monospace; }
+  .line-total { font-family: 'IBM Plex Mono', monospace; text-align: right; font-size: 13.5px; white-space: nowrap; }
+  .row-remove {
+    background: none; border: none; cursor: pointer; color: var(--muted);
+    padding: 4px; border-radius: 4px; display: flex;
+  }
+  .row-remove:hover { color: var(--rust); background: rgba(162,67,43,0.08); }
+  .add-item-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: none; border: 1px dashed var(--rule); border-radius: 5px;
+    padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: var(--brass);
+    cursor: pointer; margin-top: 8px; font-family: 'Inter', sans-serif;
+  }
+  .add-item-btn:hover { border-color: var(--brass); background: rgba(147,105,43,0.06); }
+
+  .totals-wrap { display: flex; justify-content: flex-end; margin-top: 20px; }
+  .totals-box { width: 280px; }
+  .totals-line { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 13.5px; }
+  .totals-line.grand {
+    border-top: 1px solid var(--ink); margin-top: 6px; padding-top: 10px;
+    font-family: 'Fraunces', serif; font-size: 19px; font-weight: 600;
+  }
+  .totals-line .amt { font-family: 'IBM Plex Mono', monospace; }
+  .tax-input-inline {
+    width: 52px; text-align: right; border: none; border-bottom: 1px solid var(--rule);
+    background: transparent; font-family: 'IBM Plex Mono', monospace; font-size: 13px; padding: 2px;
+  }
+
+  .actions-row { display: flex; gap: 10px; margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--rule-soft); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 10px 16px; border-radius: 5px; font-size: 13px; font-weight: 600;
+    cursor: pointer; font-family: 'Inter', sans-serif; border: 1px solid transparent;
+  }
+  .btn-ghost { background: transparent; border-color: var(--rule); color: var(--ink); }
+  .btn-ghost:hover { border-color: var(--ink); }
+  .btn-primary { background: var(--brass); color: #fff; }
+  .btn-primary:hover { background: var(--brass-deep); }
+
+  .list-page-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px; }
+  .inv-card { display: flex; align-items: center; gap: 12px; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 4px; padding: 14px 16px; margin-bottom: 10px; }
+  .inv-card-main { flex: 1; min-width: 0; }
+  .inv-num { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; }
+  .inv-client { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .inv-amt { font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; min-width: 100px; text-align: right; }
+  .icon-btn { background: none; border: 1px solid var(--rule); border-radius: 5px; padding: 7px; cursor: pointer; color: var(--ink); display: flex; }
+  .icon-btn:hover { border-color: var(--ink); }
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+
+  .status-pill {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 600;
+    letter-spacing: 0.09em; text-transform: uppercase; padding: 4px 9px; border-radius: 3px;
+  }
+  .status-pill.draft { border: 1px solid var(--rule); color: var(--muted); }
+  .status-pill.final { border: 1px solid var(--green); color: var(--green); background: rgba(63,107,74,0.08); }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: var(--paper-raised); padding: 11px 18px; border-radius: 6px;
+    font-size: 13px; display: flex; align-items: center; gap: 8px; z-index: 60;
+    box-shadow: 0 10px 30px -10px rgba(0,0,0,0.4);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ---------- print overlay ---------- */
+  #print-overlay {
+    position: fixed; inset: 0; background: rgba(33,28,21,0.55);
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 30px 20px; overflow: auto; z-index: 100;
+  }
+  #print-overlay.show { display: flex; }
+  .print-toolbar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; max-width: 720px; margin: 0 auto 14px; width: 100%; }
+  .print-toolbar-title { color: #fff; font-family: 'Inter', sans-serif; font-size: 13px; }
+  .print-sheet { width: 720px; max-width: 100%; background: #fff; color: var(--ink); padding: 52px 56px; font-family: 'Inter', sans-serif; box-shadow: 0 20px 60px rgba(0,0,0,0.35); position: relative; }
+  .p-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 40px; }
+  .p-title { font-family: 'Fraunces', serif; font-size: 30px; font-weight: 600; margin: 0; }
+  .p-invnum { font-family: 'IBM Plex Mono', monospace; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .p-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 30px; }
+  .p-label { font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--brass); margin-bottom: 6px; }
+  .p-name { font-weight: 600; font-size: 14px; }
+  .p-logo { max-width: 160px; max-height: 64px; object-fit: contain; margin-bottom: 10px; display: block; }
+  .p-line { font-size: 13px; color: #4A4436; line-height: 1.5; }
+  .p-meta { display: flex; gap: 30px; margin-bottom: 30px; padding: 14px 0; border-top: 1px solid var(--rule-soft); border-bottom: 1px solid var(--rule-soft); }
+  .p-meta-item .p-label { margin-bottom: 3px; }
+  .p-meta-item .p-val { font-family: 'IBM Plex Mono', monospace; font-size: 13px; }
+  table.p-items { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  table.p-items th { text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0 6px 8px 0; border-bottom: 1.5px solid var(--ink); }
+  table.p-items th.num, table.p-items td.num { text-align: right; }
+  table.p-items td { padding: 9px 6px 9px 0; border-bottom: 1px solid var(--rule-soft); font-size: 13.5px; }
+  .p-totals { display: flex; justify-content: flex-end; margin-top: 16px; }
+  .p-totals-box { width: 260px; }
+  .p-totals-line { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13.5px; }
+  .p-totals-line .amt { font-family: 'IBM Plex Mono', monospace; }
+  .p-totals-line.grand { border-top: 1.5px solid var(--ink); margin-top: 6px; padding-top: 10px; font-family: 'Fraunces', serif; font-weight: 600; font-size: 19px; }
+  .p-notes { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--rule-soft); font-size: 12.5px; color: #4A4436; white-space: pre-wrap; }
+  .p-stamp {
+    position: absolute; top: 54px; right: 56px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.12em; color: var(--green); border: 2px solid var(--green); padding: 5px 10px; border-radius: 3px;
+    transform: rotate(6deg); text-transform: uppercase; opacity: 0.85;
+  }
+  .print-close-btn, .print-pdf-btn {
+    display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 5px; font-size: 13px; font-weight: 600;
+    cursor: pointer; font-family: 'Inter', sans-serif; border: none;
+  }
+  .print-close-btn { background: rgba(255,255,255,0.15); color: #fff; }
+  .print-pdf-btn { background: var(--brass); color: #fff; }
+
+  @media print {
+    body * { visibility: hidden; }
+    .print-sheet, .print-sheet * { visibility: visible; }
+    #print-overlay { position: absolute; inset: auto; background: none; padding: 0; display: block; }
+    .print-toolbar { display: none; }
+    .print-sheet { box-shadow: none; width: 100%; padding: 0; }
+  }
+
+  @media (max-width: 720px) {
+    #app-shell { flex-direction: column; }
+    .sidebar { width: 100%; flex-direction: row; align-items: center; padding: 14px 16px; gap: 14px; }
+    .brandmark { border: none; padding: 0; }
+    .nav { flex-direction: row; }
+    .new-btn { margin-top: 0; }
+    .main { padding: 20px; }
+    .letterhead, .meta-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app-shell">
+  <aside class="sidebar">
+    <div class="brandmark">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93692B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+      <div>
+        <div class="brandmark-title">Ledger</div>
+        <div class="brandmark-sub">Invoicing</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item" id="nav-new" onclick="setView('new')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+        New Invoice
+      </button>
+      <button class="nav-item" id="nav-drafts" onclick="setView('drafts')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+        Drafts <span class="nav-count" id="drafts-count">0</span>
+      </button>
+      <button class="nav-item" id="nav-history" onclick="setView('history')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+        History <span class="nav-count" id="history-count">0</span>
+      </button>
+    </nav>
+    <button class="new-btn" onclick="startNew()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>
+      New invoice
+    </button>
+  </aside>
+
+  <main class="main" id="main-content"></main>
+</div>
+
+<div id="print-overlay">
+  <div style="width:100%">
+    <div class="print-toolbar">
+      <span class="print-toolbar-title">Print preview — use "Save as PDF" in the print dialog</span>
+      <div style="display:flex; gap:8px;">
+        <button class="print-pdf-btn" onclick="window.print()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+          Print / Save as PDF
+        </button>
+        <button class="print-close-btn" onclick="closePrint()">Close</button>
+      </div>
+    </div>
+    <div class="print-sheet" id="print-sheet-content"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ---------- state ----------
+  const STATE = {
+    view: 'new',
+    invoices: [],
+    business: { name: '', address: '', phone: '', email: '', taxId: '', logoDataUrl: '' },
+    current: null,
+    loaded: false,
+  };
+
+  const MAX_LOGO_BYTES = 700 * 1024;
+
+  // ---------- helpers ----------
+  function cryptoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  function newItem() { return { id: cryptoId(), name: '', qty: '1', price: '' }; }
+
+  function blankInvoice(business, seqNumber) {
+    const today = new Date();
+    const due = new Date(today);
+    due.setDate(due.getDate() + 15);
+    return {
+      id: cryptoId(),
+      status: 'draft',
+      invoiceNumber: 'INV-' + today.getFullYear() + '-' + String(seqNumber).padStart(3, '0'),
+      invoiceDate: today.toISOString().slice(0, 10),
+      dueDate: due.toISOString().slice(0, 10),
+      business: Object.assign({}, business),
+      client: { name: '', address: '', phone: '', email: '' },
+      items: [newItem()],
+      taxRate: '0',
+      notes: '',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+  }
+
+  function money(n) {
+    const v = Number.isFinite(n) ? n : 0;
+    return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function computeTotals(inv) {
+    const subtotal = inv.items.reduce((sum, it) => {
+      const q = parseFloat(it.qty) || 0;
+      const p = parseFloat(it.price) || 0;
+      return sum + q * p;
+    }, 0);
+    const rate = parseFloat(inv.taxRate) || 0;
+    const tax = subtotal * (rate / 100);
+    return { subtotal, tax, grand: subtotal + tax, rate };
+  }
+
+  function formatDate(d) {
+    if (!d) return '—';
+    const dt = new Date(d + 'T00:00:00');
+    if (isNaN(dt)) return d;
+    return dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // ---------- storage ----------
+  async function storageGet(key, fallback) {
+    try {
+      const res = await window.storage.get(key, false);
+      if (!res) return fallback;
+      return JSON.parse(res.value);
+    } catch (e) { return fallback; }
+  }
+  async function storageSet(key, value) {
+    try { await window.storage.set(key, JSON.stringify(value), false); return true; }
+    catch (e) { return false; }
+  }
+
+  // ---------- toast ----------
+  let toastTimer = null;
+  function flashToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  // ---------- init ----------
+  async function init() {
+    const biz = await storageGet('business-profile', STATE.business);
+    const list = await storageGet('invoices', []);
+    STATE.business = biz;
+    STATE.invoices = list;
+    STATE.current = blankInvoice(biz, list.length + 1);
+    STATE.loaded = true;
+    render();
+  }
+
+  // ---------- nav ----------
+  function setView(v) { STATE.view = v; render(); }
+  function startNew() {
+    STATE.current = blankInvoice(STATE.business, STATE.invoices.length + 1);
+    STATE.view = 'new';
+    render();
+  }
+
+  // ---------- field updates (no full re-render needed) ----------
+  function updateBiz(field, value) { STATE.current.business[field] = value; }
+  function updateClient(field, value) { STATE.current.client[field] = value; }
+  function updateMeta(field, value) { STATE.current[field] = value; }
+  function updateItemName(id, value) {
+    const it = STATE.current.items.find(i => i.id === id);
+    if (it) it.name = value;
+  }
+
+  // numeric fields need live recalculation of the row + totals, without re-rendering inputs
+  function updateItemNumeric(id, field, value) {
+    const it = STATE.current.items.find(i => i.id === id);
+    if (!it) return;
+    it[field] = value;
+    const q = parseFloat(it.qty) || 0;
+    const p = parseFloat(it.price) || 0;
+    const cell = document.getElementById('amt-' + id);
+    if (cell) cell.textContent = money(q * p);
+    recalcTotals();
+  }
+
+  function updateTaxRate(value) {
+    STATE.current.taxRate = value;
+    recalcTotals();
+  }
+
+  function recalcTotals() {
+    const t = computeTotals(STATE.current);
+    const sub = document.getElementById('totals-subtotal');
+    const tax = document.getElementById('totals-tax');
+    const grand = document.getElementById('totals-grand');
+    if (sub) sub.textContent = money(t.subtotal);
+    if (tax) tax.textContent = money(t.tax);
+    if (grand) grand.textContent = money(t.grand);
+  }
+
+  function addItem() {
+    STATE.current.items.push(newItem());
+    render();
+  }
+  function removeItem(id) {
+    if (STATE.current.items.length > 1) {
+      STATE.current.items = STATE.current.items.filter(i => i.id !== id);
+      render();
+    }
+  }
+
+  // ---------- logo ----------
+  function handleLogoChange(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { flashToast('Please choose an image file.'); return; }
+    if (file.size > MAX_LOGO_BYTES) { flashToast('Logo is too large — use an image under ~700KB.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      STATE.current.business.logoDataUrl = reader.result;
+      render();
+    };
+    reader.onerror = () => flashToast('Could not load that image.');
+    reader.readAsDataURL(file);
+  }
+  function removeLogo() {
+    STATE.current.business.logoDataUrl = '';
+    render();
+  }
+
+  // ---------- save / edit / delete ----------
+  async function persistInvoices() { await storageSet('invoices', STATE.invoices); }
+  async function persistBusiness() { await storageSet('business-profile', STATE.business); }
+
+  async function saveInvoice(status) {
+    STATE.business = Object.assign({}, STATE.current.business);
+    await persistBusiness();
+
+    const toSave = Object.assign({}, STATE.current, { status, updatedAt: Date.now() });
+    const idx = STATE.invoices.findIndex(i => i.id === toSave.id);
+    if (idx >= 0) STATE.invoices[idx] = toSave;
+    else STATE.invoices.unshift(toSave);
+    await persistInvoices();
+    STATE.current = toSave;
+    flashToast(status === 'draft' ? 'Draft saved' : 'Invoice finalized');
+    return toSave;
+  }
+
+  function editInvoice(id) {
+    const inv = STATE.invoices.find(i => i.id === id);
+    if (!inv) return;
+    STATE.current = JSON.parse(JSON.stringify(inv));
+    STATE.view = 'new';
+    render();
+  }
+
+  function duplicateInvoice(id) {
+    const inv = STATE.invoices.find(i => i.id === id);
+    if (!inv) return;
+    const copy = JSON.parse(JSON.stringify(inv));
+    copy.id = cryptoId();
+    copy.status = 'draft';
+    copy.invoiceNumber = 'INV-' + new Date().getFullYear() + '-' + String(STATE.invoices.length + 1).padStart(3, '0');
+    copy.createdAt = Date.now();
+    copy.updatedAt = Date.now();
+    STATE.current = copy;
+    STATE.view = 'new';
+    render();
+  }
+
+  async function deleteInvoice(id) {
+    STATE.invoices = STATE.invoices.filter(i => i.id !== id);
+    await persistInvoices();
+    flashToast('Invoice deleted');
+    render();
+  }
+
+  async function finalizeAndPrint() {
+    const saved = await saveInvoice('final');
+    openPrint(saved.id);
+    render();
+  }
+
+  // ---------- print overlay ----------
+  function openPrint(id) {
+    const inv = id === (STATE.current && STATE.current.id) ? STATE.current : STATE.invoices.find(i => i.id === id);
+    if (!inv) return;
+    document.getElementById('print-sheet-content').innerHTML = renderPrintSheet(inv);
+    document.getElementById('print-overlay').classList.add('show');
+  }
+  function closePrint() {
+    document.getElementById('print-overlay').classList.remove('show');
+  }
+
+  // ---------- render ----------
+  function render() {
+    if (!STATE.loaded) return;
+    document.getElementById('nav-new').classList.toggle('active', STATE.view === 'new');
+    document.getElementById('nav-drafts').classList.toggle('active', STATE.view === 'drafts');
+    document.getElementById('nav-history').classList.toggle('active', STATE.view === 'history');
+    document.getElementById('drafts-count').textContent = STATE.invoices.filter(i => i.status === 'draft').length;
+    document.getElementById('history-count').textContent = STATE.invoices.filter(i => i.status === 'final').length;
+
+    const main = document.getElementById('main-content');
+    if (STATE.view === 'new') {
+      main.innerHTML = renderFormSheet(STATE.current);
+    } else if (STATE.view === 'drafts') {
+      main.innerHTML = renderListSheet('Drafts', 'Invoices in progress — pick up where you left off.',
+        STATE.invoices.filter(i => i.status === 'draft'), 'No drafts yet. Start a new invoice to see it here.');
+    } else if (STATE.view === 'history') {
+      main.innerHTML = renderListSheet('History', 'Finalized invoices, most recent first.',
+        STATE.invoices.filter(i => i.status === 'final'), 'No finalized invoices yet.');
+    }
+  }
+
+  function renderFormSheet(inv) {
+    const totals = computeTotals(inv);
+    const biz = inv.business, client = inv.client;
+    return `
+      <div class="sheet">
+        <div class="tear"></div>
+        <div class="sheet-inner">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+            <div>
+              <h1 class="page-title">Invoice</h1>
+              <div class="page-sub">${inv.status === 'final' ? 'Finalized' : 'Draft'} · editing ${escapeHtml(inv.invoiceNumber)}</div>
+            </div>
+            <span class="status-pill ${inv.status === 'draft' ? 'draft' : 'final'}">${inv.status === 'draft' ? 'Draft' : 'Finalized'}</span>
+          </div>
+
+          <div class="letterhead">
+            <div>
+              <div class="block-label">From (your business)</div>
+              <div class="logo-picker">
+                <div class="logo-preview">
+                  ${biz.logoDataUrl ? `<img src="${biz.logoDataUrl}" alt="Business logo" />` : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A8069" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4-4a2 2 0 0 0-2.83 0L4 21"/><path d="M16 19h6M19 16v6"/></svg>`}
+                </div>
+                <div class="logo-actions">
+                  <input class="logo-input" type="file" accept="image/*" onchange="handleLogoChange(event)" />
+                  ${biz.logoDataUrl ? `<button class="logo-remove-btn" onclick="removeLogo()">Remove logo</button>` : `<span class="logo-hint">PNG or JPG, under 700KB</span>`}
+                </div>
+              </div>
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field-label">Business name</span>
+                  <input class="ti" placeholder="Studio Name" value="${escapeHtml(biz.name)}" oninput="updateBiz('name', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Address</span>
+                  <input class="ti" placeholder="Street, city, state" value="${escapeHtml(biz.address)}" oninput="updateBiz('address', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Phone</span>
+                  <input class="ti" placeholder="+91 00000 00000" value="${escapeHtml(biz.phone)}" oninput="updateBiz('phone', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Email</span>
+                  <input class="ti" placeholder="hello@studio.com" value="${escapeHtml(biz.email)}" oninput="updateBiz('email', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Tax / GST ID (optional)</span>
+                  <input class="ti mono" placeholder="GSTIN / Tax ID" value="${escapeHtml(biz.taxId)}" oninput="updateBiz('taxId', this.value)" />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <div class="block-label">Bill to (client)</div>
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field-label">Client name</span>
+                  <input class="ti" placeholder="Client or company name" value="${escapeHtml(client.name)}" oninput="updateClient('name', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Address</span>
+                  <input class="ti" placeholder="Street, city, state" value="${escapeHtml(client.address)}" oninput="updateClient('address', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Phone</span>
+                  <input class="ti" placeholder="Phone number" value="${escapeHtml(client.phone)}" oninput="updateClient('phone', this.value)" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Email</span>
+                  <input class="ti" placeholder="client@email.com" value="${escapeHtml(client.email)}" oninput="updateClient('email', this.value)" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="meta-row">
+            <label class="field">
+              <span class="field-label">Invoice number</span>
+              <input class="ti mono" value="${escapeHtml(inv.invoiceNumber)}" oninput="updateMeta('invoiceNumber', this.value)" />
+            </label>
+            <label class="field">
+              <span class="field-label">Invoice date</span>
+              <input class="ti mono" type="date" value="${escapeHtml(inv.invoiceDate)}" oninput="updateMeta('invoiceDate', this.value)" />
+            </label>
+            <label class="field">
+              <span class="field-label">Due date</span>
+              <input class="ti mono" type="date" value="${escapeHtml(inv.dueDate)}" oninput="updateMeta('dueDate', this.value)" />
+            </label>
+          </div>
+
+          <div class="block-label">Items</div>
+          <table class="items">
+            <thead>
+              <tr>
+                <th style="width:46%">Description</th>
+                <th class="num" style="width:14%">Qty</th>
+                <th class="num" style="width:18%">Price</th>
+                <th class="num" style="width:18%">Amount</th>
+                <th style="width:32px"></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${inv.items.map(it => {
+                const q = parseFloat(it.qty) || 0;
+                const p = parseFloat(it.price) || 0;
+                return `
+                <tr>
+                  <td><input class="ti" placeholder="Item or service name" value="${escapeHtml(it.name)}" oninput="updateItemName('${it.id}', this.value)" /></td>
+                  <td class="num"><input class="ti mono qty-input" type="number" min="0" value="${escapeHtml(it.qty)}" oninput="updateItemNumeric('${it.id}', 'qty', this.value)" /></td>
+                  <td class="num"><input class="ti mono price-input" type="number" min="0" step="0.01" placeholder="0.00" value="${escapeHtml(it.price)}" oninput="updateItemNumeric('${it.id}', 'price', this.value)" /></td>
+                  <td class="line-total" id="amt-${it.id}">${money(q * p)}</td>
+                  <td><button class="row-remove" onclick="removeItem('${it.id}')" aria-label="Remove item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z"/></svg></button></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+          <button class="add-item-btn" onclick="addItem()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>
+            Add item
+          </button>
+
+          <div class="totals-wrap">
+            <div class="totals-box">
+              <div class="totals-line"><span>Subtotal</span><span class="amt" id="totals-subtotal">${money(totals.subtotal)}</span></div>
+              <div class="totals-line">
+                <span>Tax (<input class="tax-input-inline" type="number" min="0" step="0.1" value="${escapeHtml(inv.taxRate)}" oninput="updateTaxRate(this.value)" />%)</span>
+                <span class="amt" id="totals-tax">${money(totals.tax)}</span>
+              </div>
+              <div class="totals-line grand"><span>Total</span><span class="amt" id="totals-grand">${money(totals.grand)}</span></div>
+            </div>
+          </div>
+
+          <div style="margin-top:22px;">
+            <label class="field">
+              <span class="field-label">Notes (optional)</span>
+              <textarea class="ti ta" placeholder="Payment instructions, thank-you note, terms…" oninput="updateMeta('notes', this.value)">${escapeHtml(inv.notes)}</textarea>
+            </label>
+          </div>
+
+          <div class="actions-row">
+            <button class="btn btn-ghost" onclick="saveInvoice('draft').then(render)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+              Save draft
+            </button>
+            <button class="btn btn-primary" onclick="finalizeAndPrint()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+              Finalize &amp; generate PDF
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderListSheet(title, subtitle, list, emptyLabel) {
+    const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
+    return `
+      <div class="sheet narrow">
+        <div class="tear"></div>
+        <div class="sheet-inner">
+          <div class="list-page-head">
+            <div>
+              <h1 class="page-title">${escapeHtml(title)}</h1>
+              <div class="page-sub" style="margin-bottom:0;">${escapeHtml(subtitle)}</div>
+            </div>
+          </div>
+          ${sorted.length === 0 ? `<div class="empty-state">${escapeHtml(emptyLabel)}</div>` : ''}
+          ${sorted.map(inv => {
+            const totals = computeTotals(inv);
+            return `
+            <div class="inv-card">
+              <div class="inv-card-main">
+                <div class="inv-num">${escapeHtml(inv.invoiceNumber)}</div>
+                <div class="inv-client">${escapeHtml(inv.client.name || 'No client name')} · ${formatDate(inv.invoiceDate)}</div>
+              </div>
+              <div class="inv-amt">${money(totals.grand)}</div>
+              <button class="icon-btn" onclick="editInvoice('${inv.id}')" aria-label="Edit"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
+              <button class="icon-btn" onclick="openPrint('${inv.id}')" aria-label="Print"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg></button>
+              <button class="icon-btn" onclick="duplicateInvoice('${inv.id}')" aria-label="Duplicate"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+              <button class="icon-btn" onclick="deleteInvoice('${inv.id}')" aria-label="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z"/></svg></button>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPrintSheet(inv) {
+    const totals = computeTotals(inv);
+    const biz = inv.business, client = inv.client;
+    return `
+      ${inv.status === 'final' ? `<div class="p-stamp">Finalized</div>` : ''}
+      <div class="p-head">
+        <div>
+          <h1 class="p-title">Invoice</h1>
+          <div class="p-invnum">${escapeHtml(inv.invoiceNumber)}</div>
+        </div>
+      </div>
+      <div class="p-cols">
+        <div>
+          <div class="p-label">From</div>
+          ${biz.logoDataUrl ? `<img class="p-logo" src="${biz.logoDataUrl}" alt="Business logo" />` : ''}
+          <div class="p-name">${escapeHtml(biz.name || '—')}</div>
+          ${biz.address ? `<div class="p-line">${escapeHtml(biz.address)}</div>` : ''}
+          ${biz.phone ? `<div class="p-line">${escapeHtml(biz.phone)}</div>` : ''}
+          ${biz.email ? `<div class="p-line">${escapeHtml(biz.email)}</div>` : ''}
+          ${biz.taxId ? `<div class="p-line">Tax ID: ${escapeHtml(biz.taxId)}</div>` : ''}
+        </div>
+        <div>
+          <div class="p-label">Bill to</div>
+          <div class="p-name">${escapeHtml(client.name || '—')}</div>
+          ${client.address ? `<div class="p-line">${escapeHtml(client.address)}</div>` : ''}
+          ${client.phone ? `<div class="p-line">${escapeHtml(client.phone)}</div>` : ''}
+          ${client.email ? `<div class="p-line">${escapeHtml(client.email)}</div>` : ''}
+        </div>
+      </div>
+      <div class="p-meta">
+        <div class="p-meta-item"><div class="p-label">Invoice date</div><div class="p-val">${formatDate(inv.invoiceDate)}</div></div>
+        <div class="p-meta-item"><div class="p-label">Due date</div><div class="p-val">${formatDate(inv.dueDate)}</div></div>
+      </div>
+      <table class="p-items">
+        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          ${inv.items.map(it => {
+            const q = parseFloat(it.qty) || 0;
+            const p = parseFloat(it.price) || 0;
+            return `<tr><td>${escapeHtml(it.name || '—')}</td><td class="num">${q}</td><td class="num">${money(p)}</td><td class="num">${money(q * p)}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      <div class="p-totals">
+        <div class="p-totals-box">
+          <div class="p-totals-line"><span>Subtotal</span><span class="amt">${money(totals.subtotal)}</span></div>
+          <div class="p-totals-line"><span>Tax (${totals.rate}%)</span><span class="amt">${money(totals.tax)}</span></div>
+          <div class="p-totals-line grand"><span>Total</span><span class="amt">${money(totals.grand)}</span></div>
+        </div>
+      </div>
+      ${inv.notes ? `<div class="p-notes">${escapeHtml(inv.notes)}</div>` : ''}
+    `;
+  }
+
+  init();
+</script>
+</body>
+</html>
